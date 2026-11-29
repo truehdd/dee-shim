@@ -50,6 +50,7 @@ Every feature works the same on macOS, Linux and Windows.
 | An E-AC-3 core in place of the AC-3 core for the extended layouts | `/eac3` |
 | Dolby Digital (AC-3) for every layout up to 5.1 | `--mode dd` |
 | A WAV or raw PCM input with only the layout's channels, no silent ones | `--unpadded` |
+| A WAV in Microsoft order, the rear channels before the side ones | `--microsoft-order` |
 | A data rate per substream | `--bitrate R0:R1` |
 | The 5.1 core downmix of 7.0 and 7.1 | `--core-type` |
 | DEE's encoder mode chosen outright, native `-e` sub-options kept | `--mode` |
@@ -77,6 +78,7 @@ Every feature works the same on macOS, Linux and Windows.
 | No disc rules: any rate at 2, 6 or 8 channels | `--target non-conformant-fba` |
 | Other speaker layouts per presentation | `--layout`, `--list` |
 | A WAV with only the layout's channels, no silent ones | `--unpadded` |
+| A WAV in Microsoft order, the rear channels before the side ones | `--microsoft-order` |
 | A job authored from a JSON spec | `--compose` |
 | Your own job file | `--mll` |
 
@@ -139,6 +141,7 @@ is coded. `--list` prints each layout's order.
 |---|---|---|
 | `wav` | one channel per input slot, silent for each `-` slot | only the layout's channels |
 | `wav` or raw PCM with `--unpadded` | only the layout's channels | (always so) |
+| `wav` with `--microsoft-order` | only the layout's channels, in Microsoft order | (no such switch) |
 | `wav_list` | one mono WAV per slot, `-` for an empty slot | one mono WAV per channel |
 | raw PCM (`ddp_encoder`, `measure_loudness`) | as `wav`, by the format's `channels=` | only the layout's channels |
 
@@ -153,8 +156,21 @@ dee_shim ddp_encoder --layout 4.0 -- \
   --input-format wav_list -i L.wav:R.wav:C.wav:-:S.wav:- -o out.ec3
 ```
 
+A 6.1 or 7.1 WAV from another tool is often in Microsoft order, the rear channels before the
+side ones: `L R C LFE Lrs Rrs Ls Rs` for 7.1 and `L R C LFE Cs Ls Rs` for 6.1.
+`--microsoft-order` takes such a WAV, with only the layout's channels, and sends each channel to
+DEE's slot. It goes by your word: the WAV's channel mask is not read, and a file already in
+DEE's order would be reordered all the same. Where the two orders agree, as up to 5.1, it is
+`--unpadded`.
+
+```sh
+dee_shim ddp_encoder --layout 7.1 --microsoft-order -- \
+  --input-format wav -i in.wav -o out.ec3
+```
+
 - **`ddp_encoder`** codes only the listed slots but measures loudness over every channel, so
-  audio in a `-` slot changes the stream's dialnorm.
+  audio in a `-` slot changes the stream's dialnorm. It refuses `--microsoft-order` with an
+  input that is not a WAV.
 - **Pipes.** DEE reads a pipe (`-i named_pipe://PATH`) only as raw PCM, with `streaming=1` and
   `sample_count` in the format, so `ddp_encoder` and `measure_loudness` take one and
   `dthd_encoder`, which has no raw PCM input, does not. `--unpadded` works there too:
@@ -169,6 +185,7 @@ dee_shim ddp_encoder --layout 4.0 -- \
   `-o named_pipe://PATH`; `dthd_encoder` cannot, and `dee_shim` refuses it.
 - **`dthd_encoder`** takes one input per independent presentation, each padded or not. Two
   unpadded inputs with the same channel count are refused; pad one of them.
+  `--microsoft-order` applies to every WAV; a `wav_list` stays in the order its files are given.
 - **`measure_loudness`** refuses an input of another channel count than the layout's, 5.1 too,
   though mono and stereo are still measured as themselves. It cannot tell 4.0 from 4.0-quad, or
   3.0 from 3.0-back: the wrong name gives a wrong figure without a message. 3.0 to 5.0 are

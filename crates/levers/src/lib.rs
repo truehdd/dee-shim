@@ -294,7 +294,8 @@ impl WavSlots {
                     .next()
                     .filter(|path| !path.is_empty())
                     .ok_or_else(bad)?;
-                if slots.is_empty() || !slots.windows(2).all(|pair| pair[0] < pair[1]) {
+                let twice = |(i, slot): (usize, &usize)| slots[..i].contains(slot);
+                if slots.is_empty() || slots.iter().enumerate().any(twice) {
                     return Err(bad());
                 }
                 Ok(WavSlots {
@@ -331,6 +332,8 @@ impl PcmSlots {
                 let (bytes, rest) = line.split_once(':').ok_or_else(bad)?;
                 let bytes = bytes.parse().ok().filter(|b| matches!(b, 2..=4));
                 let slots = WavSlots::parse(key, rest).map_err(|_| bad())?.pop();
+                // The stream's read spreads in place, which takes slots in rising order.
+                let slots = slots.filter(|w| w.slots.windows(2).all(|pair| pair[0] < pair[1]));
                 Ok(PcmSlots {
                     bytes: bytes.ok_or_else(bad)?,
                     slots: slots.ok_or_else(bad)?,
@@ -903,6 +906,12 @@ mod tests {
         assert!(Levers::from_pairs(&map(&[("DDP_PHASE90", "maybe")])).is_err());
         assert!(Levers::from_pairs(&map(&[("DDP_SET_PARAMS", "5")])).is_err());
         assert!(Levers::from_pairs(&map(&[("DDPJOC_RATES", "16,512")])).is_err());
+        // A WAV's channels go to their slots in any order, raw PCM's only in rising order.
+        let order = "8:0,1,2,3,6,7,4,5:/x/a.wav";
+        assert!(Levers::from_pairs(&map(&[("DDP_WAV_SLOTS", order)])).is_ok());
+        assert!(Levers::from_pairs(&map(&[("DDP_WAV_SLOTS", "8:0,1,1:/x/a.wav")])).is_err());
+        let order = format!("3:{order}");
+        assert!(Levers::from_pairs(&map(&[("DDP_PCM_SLOTS", order.as_str())])).is_err());
     }
 
     #[test]

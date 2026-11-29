@@ -143,8 +143,13 @@ INPUT
   channel, so audio in a '-' slot changes the stream's dialnorm. With --unpadded the
   WAV holds only the layout's channels, in that order: four channels L R C S for 4.0.
     dee_shim ddp_encoder --layout 4.0 --unpadded -- --input-format wav -i in.wav -o out.ec3
+  With --microsoft-order the WAV holds only the layout's channels in that order, the rear
+  channels before the side ones: L R C LFE Lrs Rrs Ls Rs for 7.1, L R C LFE Cs Ls Rs for 6.1.
+  The switch goes by your word; the WAV's channel mask is not read.
+    dee_shim ddp_encoder --layout 7.1 --microsoft-order -- --input-format wav -i in.wav \\
+        -o out.ec3
   With --input-format wav_list give one mono WAV per slot and '-' for an empty one, with or
-  without the switch.
+  without --unpadded.
   Raw PCM follows the same rule by the channels= of its format, also through a pipe, which DEE
   takes only as raw PCM (a pipe needs streaming=1 and sample_count):
     dee_shim ddp_encoder --layout 4.0 --unpadded -- --input-format \\
@@ -230,6 +235,11 @@ LAYOUT
   With --unpadded a presentation's WAV holds only its layout's channels, in that order:
   four channels L R C Cs for 4.0 in an 8ch presentation. A wav_list keeps one entry per slot.
     dee_shim dthd_encoder --layout 4.0 --layout 6ch=3.0 --unpadded -- --presentation 8ch \\
+        --input-format wav -i in.wav -o out.mlp
+  With --microsoft-order each WAV holds only its layout's channels in that order, the rear
+  channels before the side ones: L R C LFE Lrs Rrs Ls Rs for 7.1, L R C LFE Cs Ls Rs for 6.1.
+  The switch goes by your word; the WAV's channel mask is not read.
+    dee_shim dthd_encoder --layout 7.1 --microsoft-order -- --presentation 8ch \\
         --input-format wav -i in.wav -o out.mlp
   1.0 in a 2ch presentation takes slot 1 and is coded as Mono; with --target dvd-a it becomes
   a lone centre.

@@ -291,6 +291,10 @@ struct DdpArgs {
     #[arg(long, alias = "unpadded-wav", requires = "layout")]
     unpadded: bool,
 
+    /// The WAV holds only the layout's channels, in Microsoft order: rear before side for 7.1
+    #[arg(long, requires = "layout")]
+    microsoft_order: bool,
+
     /// 5.1 core downmix for 7.0/7.1 layouts, including /eac3
     ///
     /// Native default: pliix. Standard folds each rear channel into its matching surround;
@@ -375,6 +379,10 @@ struct DthdArgs {
         help_heading = "Layout"
     )]
     unpadded: bool,
+
+    /// A WAV holds only its layout's channels, in Microsoft order: rear before side for 7.1
+    #[arg(long, requires = "layout", help_heading = "Layout")]
+    microsoft_order: bool,
 
     /// List the layouts, then exit
     #[arg(long, help_heading = "Layout")]
@@ -636,6 +644,9 @@ fn dthd_list() {
         println!("{}", line.trim_end());
     }
     println!("\n  With --unpadded the WAV holds only its layout's channels, without the - slots.");
+    println!(
+        "  With --microsoft-order it holds them in that order: L R C LFE Lrs Rrs Ls Rs for 7.1."
+    );
 }
 
 /// Check a dthd --drc entry, `[TYPE=]PROFILE`.
@@ -1163,6 +1174,10 @@ fn run() -> i32 {
             println!(
                 "  With --unpadded the WAV holds only the layout's channels, without the - slots."
             );
+            println!(
+                "  With --microsoft-order it holds them in that order: L R C LFE Lrs Rrs Ls Rs \
+                 for 7.1."
+            );
         }
         let r = rates::render(exe, 2, 92);
         if !r.is_empty() {
@@ -1443,12 +1458,13 @@ fn run() -> i32 {
     }
 
     // --unpadded: a WAV or raw PCM input with only its layout's channels is spread over the
-    // input slots.
+    // input slots. --microsoft-order: such a WAV holds them in that order.
     let unpadded = match tool {
-        Tool::Dthd(a) if a.unpadded => {
-            wav_slots::dthd(&native, &a.layout.join(";")).map(|w| ("DTHD_WAV_SLOTS", w))
+        Tool::Dthd(a) if a.unpadded || a.microsoft_order => {
+            wav_slots::dthd(&native, &a.layout.join(";"), a.microsoft_order)
+                .map(|w| ("DTHD_WAV_SLOTS", w))
         }
-        Tool::Ddp(a) if a.unpadded => {
+        Tool::Ddp(a) if a.unpadded || a.microsoft_order => {
             let slots = a
                 .recipe
                 .layout
@@ -1463,7 +1479,7 @@ fn run() -> i32 {
                 }
                 Err(error) => usage_error(tool, ErrorKind::InvalidValue, error),
             }
-            wav_slots::ddp(&native, inputs).map(|w| ("DDP_WAV_SLOTS", w))
+            wav_slots::ddp(&native, inputs, a.microsoft_order).map(|w| ("DDP_WAV_SLOTS", w))
         }
         _ => Ok(("", Vec::new())),
     };

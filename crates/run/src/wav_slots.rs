@@ -1,11 +1,31 @@
-//! WAV inputs that hold only their layout's channels: the DTHD_WAV_SLOTS and DDP_WAV_SLOTS
-//! levers.
+//! WAV inputs that hold only their layout's channels, in DEE's order or in Microsoft order: the
+//! DTHD_WAV_SLOTS and DDP_WAV_SLOTS levers.
 
 use dshim_levers::{wav_format, PcmSlots, WavSlots};
 use dshim_profiles::dthd_layouts::{self, Tier};
 
+/// The speakers in Microsoft order, the order of a WAVE_FORMAT_EXTENSIBLE channel mask.
+const MICROSOFT: [&str; 14] = [
+    "L", "R", "C", "LFE", "Lrs", "Rrs", "Lc", "Rc", "Cs", "S", "Ls", "Rs", "Lvh", "Rvh",
+];
+
+/// The slots a layout names, in the order the input holds their channels: DEE's, or with
+/// `microsoft` that of [`MICROSOFT`]. A speaker without a place there keeps its place after
+/// the others.
+fn named<'a>(labels: impl Iterator<Item = Option<&'a str>>, microsoft: bool) -> Vec<usize> {
+    let mut named: Vec<(usize, &str)> = labels
+        .enumerate()
+        .filter_map(|(slot, label)| Some((slot, label?)))
+        .collect();
+    if microsoft {
+        let place = |label: &str| MICROSOFT.iter().position(|m| *m == label);
+        named.sort_by_key(|(_, label)| place(label).unwrap_or(MICROSOFT.len()));
+    }
+    named.into_iter().map(|(slot, _)| slot).collect()
+}
+
 /// One input of the tool: what the messages call it, its files, how many input slots it has
-/// and which of them its layout names.
+/// and which of them its layout names, in the input's channel order.
 struct Input {
     name: String,
     files: Vec<String>,
@@ -14,8 +34,8 @@ struct Input {
     named: Vec<usize>,
 }
 
-/// The inputs given with only their layout's channels (--unpadded). Every other input must
-/// fit its slots, since DEE's own count check is then open.
+/// The inputs given with only their layout's channels (--unpadded, --microsoft-order). Every
+/// other input must fit its slots, since DEE's own count check is then open.
 fn unpadded(inputs: &[Input]) -> Result<Vec<WavSlots>, String> {
     let mut found: Vec<WavSlots> = Vec::new();
     let mut other = None;
@@ -28,7 +48,8 @@ fn unpadded(inputs: &[Input]) -> Result<Vec<WavSlots>, String> {
                 None => continue,
             }
         };
-        if count == input.total {
+        let reordered = !input.named.windows(2).all(|pair| pair[0] < pair[1]);
+        if count == input.total && !reordered {
             continue;
         }
         if !input.list && count == input.named.len() {
@@ -50,6 +71,13 @@ fn unpadded(inputs: &[Input]) -> Result<Vec<WavSlots>, String> {
         }
     }
     match other {
+        Some((input, count)) if input.named.windows(2).any(|pair| pair[0] > pair[1]) => {
+            Err(format!(
+                "{} has {count} channels; in Microsoft order it takes {} (the layout's channels)",
+                input.name,
+                input.named.len()
+            ))
+        }
         Some((input, count)) => Err(format!(
             "{} has {count} channels; it takes {} (one per input slot){}",
             input.name,
@@ -85,7 +113,8 @@ pub fn output_pipe(native: &[String]) -> bool {
 }
 
 /// dee_dthd_encoder: each `--presentation` with its format and input, and the layouts given.
-pub fn dthd(native: &[String], layouts: &str) -> Result<Vec<WavSlots>, String> {
+/// With `microsoft` a WAV holds its channels in Microsoft order; a wav_list is taken as it is.
+pub fn dthd(native: &[String], layouts: &str, microsoft: bool) -> Result<Vec<WavSlots>, String> {
     let layouts = dthd_layouts::parse(layouts).unwrap_or_default();
     let mut found: Vec<(Option<Tier>, Option<&str>, Option<&str>)> = Vec::new();
     let mut atmos = false;
@@ -116,15 +145,14 @@ pub fn dthd(native: &[String], layouts: &str) -> Result<Vec<WavSlots>, String> {
             .iter()
             .find(|(t, _)| *t == Some(tier) || (t.is_none() && !atmos && top == Some(tier)));
         let total = tier.slots();
+        let list = format == "wav_list";
         let named = match layout {
-            Some((_, spec)) => dthd_layouts::slots(spec, total)?
-                .iter()
-                .enumerate()
-                .filter_map(|(slot, label)| label.map(|_| slot))
-                .collect(),
+            Some((_, spec)) => named(
+                dthd_layouts::slots(spec, total)?.into_iter(),
+                microsoft && !list,
+            ),
             None => (0..total).collect(),
         };
-        let list = format == "wav_list";
         inputs.push(Input {
             name: format!("the {} input", tier.name()),
             files: if list {
@@ -143,8 +171,9 @@ pub fn dthd(native: &[String], layouts: &str) -> Result<Vec<WavSlots>, String> {
     unpadded(&inputs)
 }
 
-/// dee_ddp_encoder: the one WAV input, with the layout's input slots (`L R C - S -`).
-pub fn ddp(native: &[String], slots: &str) -> Result<Vec<WavSlots>, String> {
+/// dee_ddp_encoder: the one WAV input, with the layout's input slots (`L R C - S -`). With
+/// `microsoft` the WAV holds its channels in Microsoft order, and another format is refused.
+pub fn ddp(native: &[String], slots: &str, microsoft: bool) -> Result<Vec<WavSlots>, String> {
     let last = |names: &[&str]| {
         (0..native.len())
             .rev()
@@ -152,7 +181,10 @@ pub fn ddp(native: &[String], slots: &str) -> Result<Vec<WavSlots>, String> {
     };
     let (Some("wav"), Some(input)) = (last(&["-f", "--input-format"]), last(&["-i", "--input"]))
     else {
-        return Ok(Vec::new());
+        return match microsoft {
+            true => Err("--microsoft-order takes a WAV input (--input-format wav)".to_owned()),
+            false => Ok(Vec::new()),
+        };
     };
     let labels: Vec<&str> = slots.split_whitespace().collect();
     unpadded(&[Input {
@@ -160,7 +192,10 @@ pub fn ddp(native: &[String], slots: &str) -> Result<Vec<WavSlots>, String> {
         files: vec![input.to_owned()],
         list: false,
         total: labels.len(),
-        named: (0..labels.len()).filter(|i| labels[*i] != "-").collect(),
+        named: named(
+            labels.iter().map(|l| Some(*l).filter(|l| *l != "-")),
+            microsoft,
+        ),
     }])
 }
 
@@ -262,14 +297,19 @@ mod tests {
             wav(dir.path(), "four.wav", 4),
             wav(dir.path(), "six.wav", 6),
         );
-        let found = ddp(&args(&["--input-format=wav", "-i", &four]), "L R C - S -").unwrap();
+        let found = ddp(
+            &args(&["--input-format=wav", "-i", &four]),
+            "L R C - S -",
+            false,
+        )
+        .unwrap();
         assert_eq!(found[0].slots, [0, 1, 2, 4]);
         assert_eq!((found[0].total, found[0].path.as_str()), (6, four.as_str()));
         // A padded WAV is read as before; any other count is refused.
-        assert!(ddp(&args(&["-f", "wav", "-i", &six]), "L R C - S -")
+        assert!(ddp(&args(&["-f", "wav", "-i", &six]), "L R C - S -", false)
             .unwrap()
             .is_empty());
-        assert!(ddp(&args(&["-f", "wav", "-i", &four]), "L R C LFE Ls Rs").is_err());
+        assert!(ddp(&args(&["-f", "wav", "-i", &four]), "L R C LFE Ls Rs", false).is_err());
 
         // Raw PCM names its count in the format, which gets the padded one.
         let pcm = dir.path().join("four.pcm");
@@ -319,7 +359,7 @@ mod tests {
         let run = |layout: &str, rest: &[&str]| {
             let mut native = args(&["--presentation", "8ch", "-f", "wav", "-i", &four]);
             native.extend(args(rest));
-            dthd(&native, layout)
+            dthd(&native, layout, false)
         };
         assert_eq!(run("4.0", &[]).unwrap()[0].slots, [0, 1, 2, 4]);
         // A 6ch layout does not explain the 8ch input.
@@ -331,5 +371,54 @@ mod tests {
             .contains("the 6ch input has 4 channels"));
         let fits = ["--presentation", "6ch", "-f", "wav", "-i", &six];
         assert_eq!(run("4.0", &fits).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_wav_in_microsoft_order_goes_to_dees_slots() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |channels: u16| wav(dir.path(), &format!("{channels}.wav"), channels);
+        let (six, seven, eight) = (file(6), file(7), file(8));
+        let run = |input: &str, slots: &str| ddp(&args(&["-f", "wav", "-i", input]), slots, true);
+        // 7.1: the rear pair comes before the side pair.
+        let found = run(&eight, "L R C LFE Ls Rs Lrs Rrs").unwrap();
+        assert_eq!(found[0].slots, [0, 1, 2, 3, 6, 7, 4, 5]);
+        // 6.1 and 6.0: Cs comes before the side pair, and the file has no silent channel.
+        let found = run(&seven, "L R C LFE Ls Rs Cs -").unwrap();
+        assert_eq!(
+            (found[0].total, &found[0].slots[..]),
+            (8, &[0, 1, 2, 3, 6, 4, 5][..])
+        );
+        assert_eq!(
+            run(&six, "L R C - Ls Rs Cs -").unwrap()[0].slots,
+            [0, 1, 2, 6, 4, 5]
+        );
+        assert!(run(&eight, "L R C LFE Ls Rs Cs -")
+            .unwrap_err()
+            .contains("in Microsoft order it takes 7"));
+        // Where the two orders agree, the input is read as with --unpadded.
+        assert!(run(&eight, "L R C LFE Ls Rs Lts Rts").unwrap().is_empty());
+        assert_eq!(run(&six, "L R C LFE Ls Rs Lts Rts").ok(), None);
+        assert!(ddp(
+            &args(&["-f", "pcm_s24le:channels=8", "-i", &eight]),
+            "",
+            true
+        )
+        .is_err());
+
+        let run = |layout: &str, input: &str, format: &str| {
+            let native = args(&["--presentation", "8ch", "-f", format, "-i", input]);
+            dthd(&native, layout, true)
+        };
+        assert_eq!(
+            run("7.1-center", &eight, "wav").unwrap()[0].slots,
+            [0, 1, 2, 3, 6, 7, 4, 5]
+        );
+        assert_eq!(
+            run("7.0", &seven, "wav").unwrap()[0].slots,
+            [0, 1, 2, 6, 7, 4, 5]
+        );
+        // A list is in the order its files are given.
+        let list = [eight.as_str(); 8].join(":");
+        assert!(run("7.1", &list, "wav_list").unwrap().is_empty());
     }
 }

@@ -3,6 +3,13 @@
 Each release has a section headed by its tag. The release workflow publishes that section as the
 release notes and refuses to run without it, so write it before running the workflow.
 
+## Unreleased
+
+- New `--microsoft-order` for `ddp_encoder` and `dthd_encoder`: with `--layout`, the WAV holds
+  only the layout's channels in Microsoft order, the rear channels before the side ones (`L R C
+  LFE Lrs Rrs Ls Rs` for 7.1, `L R C LFE Cs Ls Rs` for 6.1), and each goes to DEE's slot. The
+  switch goes by your word; the WAV's channel mask is not read (#11).
+
 ## v0.5.0
 
 - `--unpadded-wav` is now `--unpadded`; the old name still works. In `ddp_encoder` it also takes

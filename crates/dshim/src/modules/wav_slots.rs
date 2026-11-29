@@ -180,14 +180,29 @@ extern "C" fn ours_source(this: usize) -> bool {
     sources().iter().any(|(source, _)| *source == this)
 }
 
-/// Move channel i of `frames` samples to `slots[i]`, highest first, and clear the other slots.
+/// Move channel i of `frames` samples to `slots[i]` and clear the other slots. Slots in rising
+/// order move in place, highest first; any other order goes through a copy.
 ///
 /// # Safety
 /// `channels` holds `total` pointers to at least `frames` samples each.
 unsafe fn spread(channels: *const *mut f32, total: usize, slots: &[usize], frames: usize) {
-    for (i, &slot) in slots.iter().enumerate().rev() {
-        if slot != i {
-            std::ptr::copy_nonoverlapping(*channels.add(i), *channels.add(slot), frames);
+    if slots.windows(2).all(|pair| pair[0] < pair[1]) {
+        for (i, &slot) in slots.iter().enumerate().rev() {
+            if slot != i {
+                std::ptr::copy_nonoverlapping(*channels.add(i), *channels.add(slot), frames);
+            }
+        }
+    } else {
+        let mut read = vec![0f32; slots.len() * frames];
+        for i in 0..slots.len() {
+            std::ptr::copy_nonoverlapping(
+                *channels.add(i),
+                read[i * frames..].as_mut_ptr(),
+                frames,
+            );
+        }
+        for (i, &slot) in slots.iter().enumerate() {
+            std::ptr::copy_nonoverlapping(read[i * frames..].as_ptr(), *channels.add(slot), frames);
         }
     }
     for slot in (0..total).filter(|slot| !slots.contains(slot)) {
@@ -275,6 +290,13 @@ mod tests {
         let first: Vec<f32> = data.iter().map(|c| c[0]).collect();
         assert_eq!(first, [1.0, 2.0, 3.0, 0.0, 4.0, 0.0, 0.0, 0.0]);
         assert_eq!(data[3][2], 4.0);
+
+        // L R C LFE Cs Ls Rs of a 6.1 WAV in Microsoft order.
+        let mut data: Vec<Vec<f32>> = (0..8).map(|c| vec![c as f32 + 1.0; 2]).collect();
+        let pointers: Vec<*mut f32> = data.iter_mut().map(|c| c.as_mut_ptr()).collect();
+        unsafe { spread(pointers.as_ptr(), 8, &[0, 1, 2, 3, 6, 4, 5], 2) };
+        let last: Vec<f32> = data.iter().map(|c| c[1]).collect();
+        assert_eq!(last, [1.0, 2.0, 3.0, 4.0, 6.0, 7.0, 5.0, 0.0]);
     }
 
     #[test]
