@@ -183,8 +183,8 @@ dee_shim ddp_encoder --layout 7.1 --microsoft-order -- \
 
   For output, `ddp_encoder`, `ddpjoc_encoder` and `ddp_decoder` (raw PCM only) write to
   `-o named_pipe://PATH`; `dthd_encoder` cannot, and `dee_shim` refuses it.
-- **`dthd_encoder`** takes one input per independent presentation, each padded or not. Two
-  unpadded inputs with the same channel count are refused; pad one of them.
+- **`dthd_encoder`** takes one input per independent presentation, each padded or not. An
+  unpadded input with the channel count of another input is refused; pad it.
   `--microsoft-order` applies to every WAV; a `wav_list` stays in the order its files are given.
 - **`measure_loudness`** refuses an input of another channel count than the layout's, 5.1 too,
   though mono and stereo are still measured as themselves. It cannot tell 4.0 from 4.0-quad, or

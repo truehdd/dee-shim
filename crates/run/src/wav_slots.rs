@@ -38,6 +38,8 @@ struct Input {
 /// other input must fit its slots, since DEE's own count check is then open.
 fn unpadded(inputs: &[Input]) -> Result<Vec<WavSlots>, String> {
     let mut found: Vec<WavSlots> = Vec::new();
+    // The inputs read as they are: (channels, file).
+    let mut plain: Vec<(usize, &str)> = Vec::new();
     let mut other = None;
     for input in inputs {
         let count = if input.list {
@@ -50,6 +52,9 @@ fn unpadded(inputs: &[Input]) -> Result<Vec<WavSlots>, String> {
         };
         let reordered = !input.named.windows(2).all(|pair| pair[0] < pair[1]);
         if count == input.total && !reordered {
+            if !input.list {
+                plain.push((count, &input.files[0]));
+            }
             continue;
         }
         if !input.list && count == input.named.len() {
@@ -68,6 +73,17 @@ fn unpadded(inputs: &[Input]) -> Result<Vec<WavSlots>, String> {
             });
         } else {
             other.get_or_insert((input, count));
+        }
+    }
+    // The reader tells two inputs apart by their channel count when DEE spells a path its own
+    // way.
+    for w in &found {
+        if let Some((count, file)) = plain.iter().find(|(count, _)| *count == w.slots.len()) {
+            return Err(format!(
+                "{} and {file} both have {count} channels for different presentations; give \
+                 {} one channel per input slot",
+                w.path, w.path
+            ));
         }
     }
     match other {
@@ -371,6 +387,15 @@ mod tests {
             .contains("the 6ch input has 4 channels"));
         let fits = ["--presentation", "6ch", "-f", "wav", "-i", &six];
         assert_eq!(run("4.0", &fits).unwrap().len(), 1);
+        // A 6ch input read as it is would be taken for an 8ch one of as many channels.
+        let other = wav(dir.path(), "other.wav", 6);
+        let native = [
+            ["--presentation", "8ch", "-f", "wav", "-i", &six],
+            ["--presentation", "6ch", "-f", "wav", "-i", &other],
+        ];
+        assert!(dthd(&args(&native.concat()), "8ch=6.0", false)
+            .unwrap_err()
+            .contains("both have 6 channels"));
     }
 
     #[test]

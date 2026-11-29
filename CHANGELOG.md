@@ -9,6 +9,9 @@ release notes and refuses to run without it, so write it before running the work
   only the layout's channels in Microsoft order, the rear channels before the side ones (`L R C
   LFE Lrs Rrs Ls Rs` for 7.1, `L R C LFE Cs Ls Rs` for 6.1), and each goes to DEE's slot. The
   switch goes by your word; the WAV's channel mask is not read (#11).
+- `dthd_encoder --unpadded`: an input with only its layout's channels beside another input of
+  the same channel count is refused with a message that names both. It failed before with an
+  error about the job.
 
 ## v0.5.0
 
