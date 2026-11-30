@@ -3,7 +3,7 @@
 Each release has a section headed by its tag. The release workflow publishes that section as the
 release notes and refuses to run without it, so write it before running the workflow.
 
-## Unreleased
+## v0.6.0
 
 - New `--microsoft-order` for `ddp_encoder` and `dthd_encoder`: with `--layout`, the WAV holds
   only the layout's channels in Microsoft order, the rear channels before the side ones (`L R C
