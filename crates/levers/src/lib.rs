@@ -68,6 +68,7 @@ pub const KEYS: &[&str] = &[
     "DDPDEC_LAYOUT",
     // dee_measure_loudness
     "LOUDNESS_LAYOUT",
+    "LOUDNESS_WAV_SLOTS",
 ];
 
 /// A closed set of names, each parsed from and written as one string.
@@ -549,6 +550,8 @@ pub struct Ddpdec {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Loudness {
     pub layout: Option<MeterLayout>,
+    /// A WAV input that holds only its layout's channels.
+    pub wav_slots: Vec<WavSlots>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -676,6 +679,7 @@ impl Levers {
             "DTHD_ZERO_FILL_ORIGINAL" => t.zero_fill_original = flag(key, v)?,
             "DDPDEC_LAYOUT" => self.ddpdec.layout = Some(DecoderLayout::parse(key, v)?),
             "LOUDNESS_LAYOUT" => self.loudness.layout = Some(MeterLayout::parse(key, v)?),
+            "LOUDNESS_WAV_SLOTS" => self.loudness.wav_slots = WavSlots::parse(key, v)?,
             _ => {
                 let oamd = if let Some(rest) = key.strip_prefix("DDPJOC_") {
                     Some((&mut j.oamd, rest))
@@ -766,6 +770,10 @@ impl Levers {
         put(
             "LOUDNESS_LAYOUT",
             self.loudness.layout.map(|v| v.name().to_string()),
+        );
+        put(
+            "LOUDNESS_WAV_SLOTS",
+            WavSlots::text(&self.loudness.wav_slots),
         );
         out
     }
@@ -862,7 +870,9 @@ mod tests {
                     "DTHD_TARGET" => "dvd-a",
                     "DTHD_COMPOSE" => "/x/tmpl\\with\nnewline.mll",
                     "DTHD_LAYOUT" => "8ch=L,R,C,-,Ls,Rs,Cs;2ch=1.0",
-                    "DDP_WAV_SLOTS" | "DTHD_WAV_SLOTS" => "8:0,1,2,4:/x/a:b.wav\n6:0,1:/x/c.wav",
+                    "DDP_WAV_SLOTS" | "DTHD_WAV_SLOTS" | "LOUDNESS_WAV_SLOTS" => {
+                        "8:0,1,2,4:/x/a:b.wav\n6:0,1:/x/c.wav"
+                    }
                     "DDP_PCM_SLOTS" => "3:6:0,1,2,4:named_pipe:///x/in\n2:8:0,1:/x/c.pcm",
                     "DDPDEC_LAYOUT" => "native",
                     "LOUDNESS_LAYOUT" => "4.0",

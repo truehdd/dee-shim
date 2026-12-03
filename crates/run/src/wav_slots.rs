@@ -1,5 +1,5 @@
 //! WAV inputs that hold only their layout's channels, in DEE's order or in Microsoft order: the
-//! DTHD_WAV_SLOTS and DDP_WAV_SLOTS levers.
+//! DTHD_WAV_SLOTS, DDP_WAV_SLOTS and LOUDNESS_WAV_SLOTS levers.
 
 use dshim_levers::{wav_format, PcmSlots, WavSlots};
 use dshim_profiles::dthd_layouts::{self, Tier};
@@ -215,6 +215,12 @@ pub fn ddp(native: &[String], slots: &str, microsoft: bool) -> Result<Vec<WavSlo
     }])
 }
 
+/// dee_measure_loudness: the one WAV input of a layout measured in a larger one, with that
+/// one's input slots (`L R C LFE Ls Rs Cs -`).
+pub fn loudness(native: &[String], slots: &str) -> Result<Vec<WavSlots>, String> {
+    ddp(native, slots, false)
+}
+
 /// dee_ddp_encoder with a raw PCM input (`pcm_s24le:channels=4:..`) of only the layout's
 /// channels. DEE takes the count from the format, so the format gets the padded count, and a
 /// file gets its `sample_count`, which DEE would work out from the padded count.
@@ -304,6 +310,16 @@ mod tests {
 
     fn args(items: &[&str]) -> Vec<String> {
         items.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn a_six_one_wav_goes_to_the_meters_seven_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let seven = wav(dir.path(), "seven.wav", 7);
+        let (_, _, slots) = crate::help::METER_PADDED[0];
+        let found = loudness(&args(&["-f", "wav", "-i", &seven]), slots).unwrap();
+        assert_eq!(found[0].total, 8);
+        assert_eq!(found[0].slots, [0, 1, 2, 3, 4, 5, 6]);
     }
 
     #[test]

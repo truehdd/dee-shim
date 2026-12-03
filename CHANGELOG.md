@@ -3,6 +3,12 @@
 Each release has a section headed by its tag. The release workflow publishes that section as the
 release notes and refuses to run without it, so write it before running the workflow.
 
+## Unreleased
+
+- `measure_loudness --layout 6.1`: a seven-channel WAV (`L R C LFE Ls Rs Cs`) is measured as
+  7.1 with Cs in the place of Lrs and a silent Rrs, which weighs every channel as BS.1770
+  does. The result is reported as `multichannel_7_1` (#6).
+
 ## v0.6.0
 
 - New `--microsoft-order` for `ddp_encoder` and `dthd_encoder`: with `--layout`, the WAV holds

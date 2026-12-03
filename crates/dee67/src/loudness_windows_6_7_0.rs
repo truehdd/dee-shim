@@ -43,4 +43,25 @@ static SITES: &[Site] = &[
         expect: "1a 44 21 00 31 44 21 00 cd 44 21 00 cd 44 21 00",
         note: "Result type: jump table by channel count from 1, RVAs.",
     },
+    Site {
+        name: "loudness.wav.source_info",
+        va: 0x14024CE40,
+        kind: Kind::Hook { steal: 15 },
+        expect: "4c 8b dc 49 89 5b 08 49 89 6b 10 56 57 41 56",
+        note: "getSourceInfo (result, input, reporter): the inputs' channel counts and rates.",
+    },
+    Site {
+        name: "loudness.wav.source.open",
+        va: 0x1407AA600,
+        kind: Kind::Hook { steal: 19 },
+        expect: "48 89 5c 24 20 55 56 57 41 56 41 57 48 81 ec a0 00 00 00",
+        note: "WAV file source constructor (this, path, start, end); channel count at +8.",
+    },
+    Site {
+        name: "loudness.wav.source.read",
+        va: 0x1407AB920,
+        kind: Kind::Hook { steal: 15 },
+        expect: "48 89 5c 24 10 48 89 74 24 18 57 48 83 ec 40",
+        note: "WAV file source read (this, float buffers per channel, max frames).",
+    },
 ];

@@ -14,7 +14,7 @@ pub mod common;
 mod pcm_slots;
 #[cfg(any(feature = "dthd", feature = "ddpjoc"))]
 mod timing;
-#[cfg(any(feature = "dthd", feature = "ddp"))]
+#[cfg(any(feature = "dthd", feature = "ddp", feature = "loudness"))]
 mod wav_slots;
 
 // Each tool's module compiles only when its cargo feature is on (all on by default). A build can

@@ -20,6 +20,10 @@ pub const METER_NATIVE: [(&str, &str, &str); 3] = [
     ("5.1", "L R C LFE Ls Rs", "multichannel_5_1"),
 ];
 
+/// Layouts measure_loudness measures in a larger layout of the meter: name, the meter's layout
+/// and its input slots, `-` for one left silent.
+pub const METER_PADDED: [(&str, &str, &str); 1] = [("6.1", "7.1", "L R C LFE Ls Rs Cs -")];
+
 /// Every measure_loudness layout in channel order: name, channels, result type, DEE's own.
 pub fn meter_table() -> Vec<(&'static str, &'static str, String, bool)> {
     let mut rows: Vec<_> = METER_NATIVE
@@ -32,6 +36,10 @@ pub fn meter_table() -> Vec<(&'static str, &'static str, String, bool)> {
             None => format!("multichannel_{}", layout.name().replace('.', "_")),
         };
         rows.push((layout.name(), layout.slots(), reported, false));
+    }
+    for (name, meter, slots) in METER_PADDED {
+        let reported = format!("multichannel_{}", meter.replace('.', "_"));
+        rows.push((name, slots.trim_end_matches(" -"), reported, false));
     }
     rows.sort_by_key(|row| row.1.split(' ').count());
     rows
@@ -308,13 +316,18 @@ INPUT
   --unpadded. With --input-format wav_list give one mono WAV per channel:
     dee_shim measure_loudness --layout 4.0 -- --input-format wav_list \\
         -i L.wav:R.wav:C.wav:S.wav --output-manifest out.json
+  The meter has no 6.1. --layout 6.1 measures it as 7.1 with Cs in the place of Lrs and a
+  silent Rrs, which weighs every channel as BS.1770 does. Its WAV holds the seven channels
+  L R C LFE Ls Rs Cs; a wav_list or raw PCM input takes eight, the last one silent (- in a
+  list).
 
 LAYOUT
   The meter reads the layout from the channel order, whatever the WAV's channel mask says.
   The front channels weigh 1.0, the LFE 0, the two surrounds after it 1.41 (a lone S too) and
   every later channel 1.0, as in BS.1770; speech gating listens to C where there is one.
   DEE's result has no name for a layout without LFE, so 3.0 to 5.0 are reported as
-  multichannel_5_1, with one peak per input channel.
+  multichannel_5_1, with one peak per input channel. 6.1 is reported as multichannel_7_1,
+  with an eighth peak of silence.
   With one of the other layouts, an input of another channel count is refused, 5.1 too; mono
   and stereo are still measured as themselves. Two layouts of one channel count (4.0 and
   4.0-quad, 3.0 and 3.0-back) cannot be told apart from the input: the meter takes the one

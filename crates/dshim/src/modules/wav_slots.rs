@@ -1,4 +1,5 @@
-//! A WAV input that holds only its layout's channels, for dee_dthd_encoder and dee_ddp_encoder.
+//! A WAV input that holds only its layout's channels, for dee_dthd_encoder, dee_ddp_encoder and
+//! dee_measure_loudness.
 //!
 //! DEE reads a WAV by position and wants one channel per input slot, so a layout with empty
 //! slots needs a padded file. Here the WAV reader takes a file with only the named slots: it
@@ -7,7 +8,8 @@
 //!
 //! The input's channel count is also in the source info DEE collects before it opens the reader.
 //! dee_dthd_encoder only checks it against the presentation, so that check lets these inputs
-//! pass. dee_ddp_encoder builds its job from it, so there the source info gets the padded count.
+//! pass. dee_ddp_encoder builds its job from it and dee_measure_loudness checks it and sets the
+//! meter up from it, so there the source info gets the padded count.
 //!
 //! DEE's check, constructor and read throw C++ exceptions, which must not meet a Rust frame.
 //! Each of those hooks is entered through a stub that asks whether the call is for one of these
@@ -69,6 +71,7 @@ macro_rules! stub {
         );
     };
 }
+#[cfg(feature = "ddp")]
 pub(super) use stub;
 #[cfg(target_os = "macos")]
 stub!("_dshim_wav_check_stub", ours_count, pass, CHECK);
@@ -228,7 +231,7 @@ pub fn install(res: &Resolver, tool: &str, list: &[WavSlots], log: &mut dyn Writ
     if list.is_empty() {
         return;
     }
-    let count: (&str, usize, &AtomicUsize) = if tool == "ddp" {
+    let count: (&str, usize, &AtomicUsize) = if tool != "dthd" {
         ("wav.source_info", source_info as *const () as usize, &INFO)
     } else {
         (

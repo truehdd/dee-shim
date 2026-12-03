@@ -804,7 +804,9 @@ impl Tool {
                 // DEE's own layouts need no lever.
                 let own = |name: &str| help::METER_NATIVE.iter().any(|row| row.0 == name);
                 if let Some(layout) = a.layout.as_deref().filter(|name| !own(name)) {
-                    env.insert("LOUDNESS_LAYOUT".to_string(), layout.to_string());
+                    let padded = help::METER_PADDED.iter().find(|row| row.0 == layout);
+                    let meter = padded.map_or(layout, |row| row.1);
+                    env.insert("LOUDNESS_LAYOUT".to_string(), meter.to_string());
                 }
             }
         }
@@ -1458,7 +1460,8 @@ fn run() -> i32 {
     }
 
     // --unpadded: a WAV or raw PCM input with only its layout's channels is spread over the
-    // input slots. --microsoft-order: such a WAV holds them in that order.
+    // input slots. --microsoft-order: such a WAV holds them in that order. measure_loudness:
+    // the WAV of a layout measured in a larger one is spread over that one's slots.
     let unpadded = match tool {
         Tool::Dthd(a) if a.unpadded || a.microsoft_order => {
             wav_slots::dthd(&native, &a.layout.join(";"), a.microsoft_order)
@@ -1480,6 +1483,13 @@ fn run() -> i32 {
                 Err(error) => usage_error(tool, ErrorKind::InvalidValue, error),
             }
             wav_slots::ddp(&native, inputs, a.microsoft_order).map(|w| ("DDP_WAV_SLOTS", w))
+        }
+        Tool::Loudness(a) => {
+            let padded = |name| help::METER_PADDED.iter().find(|row| row.0 == name);
+            match a.layout.as_deref().and_then(padded) {
+                Some(row) => wav_slots::loudness(&native, row.2).map(|w| ("LOUDNESS_WAV_SLOTS", w)),
+                None => Ok(("", Vec::new())),
+            }
         }
         _ => Ok(("", Vec::new())),
     };

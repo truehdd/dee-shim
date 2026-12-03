@@ -93,6 +93,7 @@ Every feature works the same on macOS, Linux and Windows.
 | Feature | Switch |
 |---|---|
 | 7.1, 5.1.4, 7.1.4, 9.1.6 and 3.0 to 5.0 input, which DEE's meter has but its CLI refuses | `--layout`, `--list` |
+| 6.1 input, measured as 7.1 with Cs in a rear channel | `--layout 6.1` |
 
 `dee_shim <tool> --help` explains every switch and lever, and `dee_shim <tool> --list` prints the
 tool's layouts with their input order (`ddp_decoder` has no list). Every tool also takes raw
@@ -189,7 +190,10 @@ dee_shim ddp_encoder --layout 7.1 --microsoft-order -- \
 - **`measure_loudness`** refuses an input of another channel count than the layout's, 5.1 too,
   though mono and stereo are still measured as themselves. It cannot tell 4.0 from 4.0-quad, or
   3.0 from 3.0-back: the wrong name gives a wrong figure without a message. 3.0 to 5.0 are
-  reported as `multichannel_5_1`.
+  reported as `multichannel_5_1`. The meter has no 6.1: `--layout 6.1` takes a seven-channel
+  WAV (`L R C LFE Ls Rs Cs`) and measures it as 7.1 with Cs in the place of Lrs and a silent
+  Rrs, which is its BS.1770 figure, reported as `multichannel_7_1`. As a `wav_list` or raw PCM
+  give it eight channels, the last one silent.
 
 ### Layouts and modes
 
